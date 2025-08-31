@@ -45,31 +45,46 @@ console.log(`Preparing to upload ${notes.length} notes.`)
 
 // Create notes
 for (const note of notes) {
-  const imgPath = path.join(IMAGES, note.image as string);
-  const pic = await Deno.readFile(imgPath);
-  await client.note.addNote({
-    note: {
-      modelName: 'jpSentence',
-      deckName: targetDeck,
-      fields: {
-        SentKanji: note.ctx,
-        VocabKanji: note.spelling,
-        VocabFurigana: `${note.spelling}[${note.reading}]`,
-        VocabDef: note.definition
-      },
-      picture: [{
-        data: encodeBase64(pic),
-        filename: note.image as string,
-        fields: ['Image']
-      }],
-      tags: ['ankipush']
-    }
-  })
-  console.log(`${note.spelling}: created successfully`);
-  note.image ? Deno.rename(imgPath, imgPath + '.old') : undefined;
+  await attemptPush(note);
 }
 
 Deno.rename(WORDLIST, WORDLIST + '.old');
+
+
+async function attemptPush(note: CardDescriptor, times: number = 3) {
+  try {
+    const imgPath = path.join(IMAGES, note.image as string);
+    const pic = await Deno.readFile(imgPath);
+    await client.note.addNote({
+      note: {
+        modelName: 'jpSentence',
+        deckName: targetDeck,
+        fields: {
+          SentKanji: note.ctx,
+          VocabKanji: note.spelling,
+          VocabFurigana: `${note.spelling}[${note.reading}]`,
+          VocabDef: note.definition
+        },
+        picture: [{
+          data: encodeBase64(pic),
+          filename: note.image as string,
+          fields: ['Image']
+        }],
+        tags: ['ankipush']
+      }
+    })
+    console.log(`${note.spelling}: created successfully`);
+    note.image ? Deno.rename(imgPath, imgPath + '.old') : undefined;
+  } catch (e) {
+    if (times > 0) {
+      console.error(`Failed to create note for ${note.spelling}. Trying ${times - 1} more times.`)
+      await attemptPush(note, times - 1);
+    } else {
+      console.error(`Failed to create note for ${note.spelling}. Please see error below.`)
+      console.error(e);
+    }
+  }
+}
 
 // Read wordlist
 async function readWordlist(): Promise<CardDescriptor[]> {
